@@ -4,7 +4,7 @@
 
 项目面向电路学习、课堂演示和小规模模拟电路实验：修改电路连接或参数后，可以同时观察电路图、计算步骤和波形的变化。
 
-当前 Flutter 包名为 `test20_example`，主要验证平台为 **Web**，界面以英文为主。
+主要验证平台为 **windows**，界面以英文为主。
 
 ## 主要功能
 
@@ -42,14 +42,25 @@
 
 ## 内置示例
 
+本项目提供多种预设电路，涵盖教材典型电路、运算放大器及 MOS/CMOS 电路。用户可以加载示例，修改元器件参数或电路连接，并查看相应的计算步骤和仿真结果。
+
 | 类别 | 示例 |
 | --- | --- |
 | 教材电路 | Textbook 2.3、4.2、5.3、12.4、13.4 |
 | 运算放大器 | Inverting Amplifier、Non-Inverting Amplifier、Voltage Follower、Inverting Summer、Difference Amplifier |
 | MOS / CMOS | CMOS Inverter、NMOS CS Amp、NMOS Source Follower、MOS Diff Pair |
 
-示例加载后，可在允许编辑的位置修改参数或拓扑，再查看分析结果。
+### 教材参考来源
 
+上述 Textbook 系列电路示例参考以下教材：
+
+**Kang, J. S. (2018). *Electric Circuits*. Cengage Learning.**
+
+Textbook 2.3、4.2、5.3、12.4 和 13.4 对应教材中的相关电路示例。项目将这些电路引入交互式分析平台，帮助用户通过电路图、KCL 方程、MNA 矩阵及数值计算结果理解电路分析方法。
+
+本项目的交互界面、数值求解和计算步骤展示基于 Flutter/Dart 实现，主要用于电路分析教学与学术研究。
+
+**声明：** 教材版权归原作者及出版社所有。本项目并非教材的官方配套软件，也未获得作者或出版社的官方认可。仓库不包含教材 PDF 或其他完整受版权保护的教学资料。
 ## 快速开始
 
 ### 环境要求
