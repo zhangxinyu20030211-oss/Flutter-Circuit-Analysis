@@ -1253,14 +1253,302 @@ class CircuitController extends ChangeNotifier {
 
       String loopState = 'No solved node voltages available';
       String virtualShortErrorText = 'Unsolved';
-
-      if (hasAllVoltages && vnp != null && vnn != null) {
-        final double virtualShortError = (vnp.real - vnn.real).abs();
-        virtualShortErrorText = virtualShortError.toDisplayScientific();
-        loopState = virtualShortError < 1e-3
-            ? 'Closed-loop operation (virtual-short approximation holds)'
-            : 'Not closed-loop or virtual-short error is large';
+      final inputDifference = vnp != null && vnn != null ? vnp - vnn : null;
+      if (inputDifference != null) {
+        virtualShortErrorText = inputDifference
+            .magnitude()
+            .toDisplayScientific();
       }
+
+      if (satV != null) {
+        loopState =
+            'Output saturated; the virtual-short approximation does not apply';
+      } else if (hasAllVoltages && inputDifference != null) {
+        final double virtualShortError = inputDifference.magnitude();
+        loopState = virtualShortError < 1e-3
+            ? 'Small input difference; virtual short requires negative feedback and linear operation'
+            : 'Large input difference; check feedback and operating region';
+      }
+
+      // Keep the solved complex values: formatting must not erase the small
+      // differential voltage caused by finite open-loop gain.
+      final inputVoltageSteps = <Map<String, dynamic>>[];
+      void teach(
+        String title,
+        String explanation,
+        List<String> equations,
+        List<String> latexEquations,
+      ) {
+        inputVoltageSteps.add({
+          'title': title,
+          'explanation': explanation,
+          'equations': equations,
+          'latexEquations': latexEquations,
+        });
+      }
+
+      String voltageText(Complex? value) => value?.toString() ?? 'Unsolved';
+      String voltageLatex(Complex? value) => value == null
+          ? r'\text{Unsolved}'
+          : formatDisplayComplex(value.real, value.imag, latex: true);
+      String labelLatex(String value) => value.replaceAllMapped(
+        RegExp(r'[\\{}_$%&#^~]'),
+        (m) => switch (m[0]) {
+          '\\' => r'\backslash ',
+          '^' => r'\hat{}',
+          '~' => r'\sim ',
+          _ => '\\${m[0]}',
+        },
+      );
+      String resistorLatex(String name) =>
+          name.startsWith('R') && name.length > 1
+          ? 'R_{\\mathrm{${labelLatex(name.substring(1))}}}'
+          : '\\mathrm{${labelLatex(name)}}';
+      String voltageNameLatex(String name) => name == 'Vout'
+          ? r'V_{\mathrm{out}}'
+          : 'V_{\\mathrm{${labelLatex(name.substring(2, name.length - 1))}}}';
+      String nodeVoltageName(String node) {
+        if (_isSameNode(node, realNo)) return 'Vout';
+        for (final terminal in terminals) {
+          if (_isSameNode(
+            node,
+            (terminal['node'] ?? terminal['name']).toString(),
+          )) {
+            return 'V(${terminal['name']})';
+          }
+        }
+        return 'V(${getPinDisplayName(node)})';
+      }
+
+      teach(
+        'Set the current convention',
+        'V+ is the non-inverting input and V− is the inverting input. '
+            'This model draws no input current. Take each resistor current as leaving the input node.',
+        ['I+ = 0 A', 'I− = 0 A', 'I_R = (Vnode − Vother)/R'],
+        [
+          r'I_{+}=0\,\mathrm{A}',
+          r'I_{-}=0\,\mathrm{A}',
+          r'I_R=\frac{V_{\mathrm{node}}-V_{\mathrm{other}}}{R}',
+        ],
+      );
+
+      Complex? deriveInput(String symbol, String node, Complex? solved) {
+        final vSymbol = symbol == 'V+' ? r'V_{+}' : r'V_{-}';
+        final fixedTerminals = terminals
+            .where(
+              (t) =>
+                  t['fixedVoltage'] != null &&
+                  _isSameNode(node, (t['node'] ?? t['name']).toString()),
+            )
+            .toList();
+        if (fixedTerminals.isNotEmpty) {
+          final name = fixedTerminals.first['name'];
+          teach(
+            'Find $symbol from its connection',
+            '$symbol is connected directly to $name by an ideal wire, so there is no voltage drop.',
+            ['$symbol = V($name)', '$symbol = ${voltageText(solved)} V'],
+            [
+              '$vSymbol=V_{\\mathrm{${labelLatex(name.toString())}}}',
+              '$vSymbol=${voltageLatex(solved)}\\,\\mathrm{V}',
+            ],
+          );
+          return solved;
+        }
+        if (_isSameNode(node, realNo)) {
+          teach(
+            'Find $symbol from direct feedback',
+            'The output and $symbol are the same electrical node. '
+                'Use the output from the simultaneous MNA solution, including finite gain and rail limits.',
+            ['$symbol = Vout', '$symbol = ${voltageText(vout)} V'],
+            [
+              '$vSymbol=V_{\\mathrm{out}}',
+              '$vSymbol=${voltageLatex(vout)}\\,\\mathrm{V}',
+            ],
+          );
+          return vout;
+        }
+
+        final resistors = _findResistorsFromRealNode(
+          node,
+        ).where((r) => _otherRealNodeOfResistorSafe(r, node) != node).toList();
+        // Do not present a resistor-only KCL for an edited reactive or active node.
+        final hasOtherBranches = netlist.any((branch) {
+          if (branch['type'] == 'R' ||
+              branch['type'] == 'WIRE' ||
+              branch['type'] == 'OPAMP')
+            return false;
+          return ['n1', 'n2'].any(
+            (key) =>
+                branch[key] != null &&
+                _isSameNode(node, _findRealOpAmpNode(branch[key].toString())),
+          );
+        });
+        if (resistors.isEmpty ||
+            hasOtherBranches ||
+            resistors.any((r) {
+              final value = resistorValue(r);
+              return value == null || !value.isFinite || value <= 0;
+            })) {
+          teach(
+            'Solve $symbol with the full node equation',
+            'This node is not a simple resistor divider. Include every connected branch in the MNA equations.',
+            [
+              'Σ Ibranch = 0',
+              '$symbol = ${voltageText(solved)} V (MNA result)',
+            ],
+            [
+              r'\sum I_{\mathrm{branch}}=0',
+              '$vSymbol=${voltageLatex(solved)}\\,\\mathrm{V}\\quad\\text{(MNA result)}',
+            ],
+          );
+          return null;
+        }
+
+        final names = <String>[];
+        final otherNames = <String>[];
+        final otherValues = <Complex?>[];
+        final values = <double>[];
+        for (final r in resistors) {
+          final other = _otherRealNodeOfResistorSafe(r, node);
+          names.add((r['name'] ?? r['id']).toString());
+          otherNames.add(nodeVoltageName(other));
+          otherValues.add(readOpAmpVoltage(other, other));
+          values.add(resistorValue(r)!);
+        }
+        final indices = List.generate(names.length, (i) => i);
+        final rTex = names.map(resistorLatex).toList();
+        final vTex = otherNames.map(voltageNameLatex).toList();
+        teach(
+          'Identify the branches at $symbol',
+          'Follow each wire from $symbol to the actual resistors. Values below use Ω and V.',
+          [
+            for (final i in indices)
+              '${names[i]} = ${values[i].toDisplay()} Ω: $symbol ↔ ${otherNames[i]}',
+          ],
+          [
+            for (final i in indices)
+              '${rTex[i]}=${formatDisplayNumber(values[i], latex: true)}\\,\\Omega'
+                  '\\quad $vSymbol\\leftrightarrow ${vTex[i]}',
+          ],
+        );
+        teach(
+          'Write each current at $symbol',
+          'Apply Ohm’s law to each branch using the same outward-current direction.',
+          [
+            for (final i in indices)
+              'I(${names[i]}) = ($symbol − ${otherNames[i]})/${names[i]}',
+          ],
+          [
+            for (final i in indices)
+              'I_{${rTex[i]}}=\\frac{$vSymbol-${vTex[i]}}{${rTex[i]}}',
+          ],
+        );
+        teach(
+          'Apply KCL at $symbol',
+          'No current enters the op-amp input, so the algebraic sum of the resistor currents is zero.',
+          [
+            '${indices.map((i) => '($symbol − ${otherNames[i]})/${names[i]}').join(' + ')} = 0',
+          ],
+          [
+            '${indices.map((i) => '\\frac{$vSymbol-${vTex[i]}}{${rTex[i]}}').join('+')}=0',
+          ],
+        );
+        final conductanceTerms = names.map((r) => '1/($r)').join(' + ');
+        final sourceTerms = indices
+            .map((i) => '${otherNames[i]}/(${names[i]})')
+            .join(' + ');
+        final conductanceLatex = rTex.map((r) => '\\frac{1}{$r}').join('+');
+        final sourceLatex = indices
+            .map((i) => '\\frac{${vTex[i]}}{${rTex[i]}}')
+            .join('+');
+        teach(
+          'Collect terms and isolate $symbol',
+          'Expand the brackets, move the known-voltage terms to the right, then divide by the total conductance.',
+          [
+            '$symbol × ($conductanceTerms) = $sourceTerms',
+            '$symbol = ($sourceTerms)/($conductanceTerms)',
+          ],
+          [
+            '$vSymbol\\left($conductanceLatex\\right)=$sourceLatex',
+            '$vSymbol=\\frac{$sourceLatex}{$conductanceLatex}',
+          ],
+        );
+
+        Complex? derived;
+        if (otherValues.every((v) => v != null)) {
+          var weighted = const Complex(0, 0);
+          double conductance = 0;
+          for (final i in indices) {
+            weighted = weighted + otherValues[i]! / Complex(values[i], 0);
+            conductance += 1 / values[i];
+          }
+          derived = weighted / Complex(conductance, 0);
+        }
+        teach(
+          'Substitute values and calculate $symbol',
+          '${otherNames.contains('Vout') ? 'Vout below comes from the simultaneous finite-gain MNA solve; this substitution checks the input-node equation. ' : ''}'
+              'Displayed numbers are rounded; the calculation keeps full precision.',
+          [
+            for (final i in indices)
+              '${otherNames[i]} = ${voltageText(otherValues[i])} V',
+            if (derived != null)
+              '$symbol ≈ (${indices.map((i) => '(${voltageText(otherValues[i])})/${values[i].toDisplay()}').join(' + ')}) / (${values.map((r) => '1/${r.toDisplay()}').join(' + ')})',
+            '$symbol = ${voltageText(derived)} V',
+            'MNA check: $symbol = ${voltageText(solved)} V',
+          ],
+          [
+            for (final i in indices)
+              '${vTex[i]}=${voltageLatex(otherValues[i])}\\,\\mathrm{V}',
+            if (derived != null)
+              '$vSymbol\\approx\\frac{${indices.map((i) => '\\frac{\\left(${voltageLatex(otherValues[i])}\\right)}{${formatDisplayNumber(values[i], latex: true)}}').join('+')}}'
+                  '{${values.map((r) => '\\frac{1}{${formatDisplayNumber(r, latex: true)}}').join('+')}}',
+            '$vSymbol=${voltageLatex(derived)}\\,\\mathrm{V}',
+            '\\text{MNA check: }$vSymbol=${voltageLatex(solved)}\\,\\mathrm{V}',
+          ],
+        );
+        return derived;
+      }
+
+      final derivedPlus = deriveInput('V+', realNp, vnp);
+      final hasNegativeFeedback = hasRf || outFeedbackToMinus;
+      teach(
+        'Decide whether virtual short can be used',
+        satV != null
+            ? 'The output is saturated. Do not set V− equal to V+; use the clamped output in the node equation below.'
+            : hasNegativeFeedback
+            ? 'Negative feedback is present and the output is not clamped. With sufficiently large loop gain, virtual short gives an ideal estimate, not an exact equality.'
+            : 'No negative-feedback path was recognized. Obtain both inputs from the node equations without assuming equality.',
+        [
+          if (satV != null) 'Vout = ${satV.toDisplay()} V (rail clamp)',
+          if (satV == null && hasNegativeFeedback && vnp != null)
+            'Ideal estimate: V− ≈ V+ = ${voltageText(vnp)} V',
+        ],
+        [
+          if (satV != null)
+            'V_{\\mathrm{out}}=${formatDisplayNumber(satV, latex: true)}\\,\\mathrm{V}\\quad\\text{(rail clamp)}',
+          if (satV == null && hasNegativeFeedback && vnp != null)
+            '\\text{Ideal estimate: }V_{-}\\approx V_{+}=${voltageLatex(vnp)}\\,\\mathrm{V}',
+        ],
+      );
+      final derivedMinus = deriveInput('V−', realNn, vnn);
+      teach(
+        'Calculate the input difference',
+        'Subtract the solved voltages before rounding. A small difference can remain with finite gain; saturation can make it much larger.',
+        [
+          'Vd = V+ − V−',
+          if (inputDifference != null)
+            'Vd ≈ (${voltageText(vnp)}) − (${voltageText(vnn)}) = ${voltageText(inputDifference)} V',
+          if (inputDifference != null)
+            '|Vd| = ${inputDifference.magnitude().toDisplay()} V',
+        ],
+        [
+          r'V_d=V_{+}-V_{-}',
+          if (inputDifference != null)
+            'V_d\\approx\\left(${voltageLatex(vnp)}\\right)-\\left(${voltageLatex(vnn)}\\right)=${voltageLatex(inputDifference)}\\,\\mathrm{V}',
+          if (inputDifference != null)
+            '\\lvert V_d\\rvert=${formatDisplayNumber(inputDifference.magnitude(), latex: true)}\\,\\mathrm{V}',
+        ],
+      );
 
       // For a summer with multiple inputs there is no single Vout/Vin ratio;
       // replace the gain field with a more meaningful description.
@@ -1285,6 +1573,17 @@ class CircuitController extends ChangeNotifier {
           'Measured Gain Vout/Vin': measuredGainText,
           'State': loopState,
           'Virtual Short Error |V+ - V-|': virtualShortErrorText,
+          'Input Voltage Analysis': {
+            'steps': inputVoltageSteps,
+            'plusNode': getPinDisplayName(np),
+            'minusNode': getPinDisplayName(nn),
+            'plus': vnp,
+            'minus': vnn,
+            'difference': inputDifference,
+            'derivedPlus': derivedPlus,
+            'derivedMinus': derivedMinus,
+            'saturated': satV != null,
+          },
           'Rf': resistorDesc(rf),
           'Rg': resistorDesc(rg),
           'Rin': resistorDesc(rin),

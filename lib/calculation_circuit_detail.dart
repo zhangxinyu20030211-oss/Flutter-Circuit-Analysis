@@ -1581,6 +1581,7 @@ class CalcStepsPage extends StatelessWidget {
     final formula = data['Theoretical Formula']?.toString();
     final substitution = data['Numeric Substitution']?.toString();
     final state = data['State']?.toString();
+    final inputAnalysis = data['Input Voltage Analysis'];
 
     final pinVoltages = Map<String, dynamic>.fromEntries(
       data.entries.where((e) {
@@ -1678,6 +1679,35 @@ class CalcStepsPage extends StatelessWidget {
           const SizedBox(height: 12),
         ],
 
+        if (inputAnalysis is Map) ...[
+          const Text(
+            'Input Voltage Analysis (V+ / V−):',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          const SizedBox(height: 6),
+          ..._buildOpAmpInputDerivation(inputAnalysis['steps']),
+          _kvBlock({
+            'V+ (${inputAnalysis['plusNode']})': inputAnalysis['plus'] == null
+                ? 'Unsolved'
+                : '${inputAnalysis['plus']} V',
+            'V− (${inputAnalysis['minusNode']})': inputAnalysis['minus'] == null
+                ? 'Unsolved'
+                : '${inputAnalysis['minus']} V',
+            'Vd = V+ − V−': inputAnalysis['difference'] == null
+                ? 'Unsolved'
+                : '${inputAnalysis['difference']} V',
+            '|V+ − V−|': inputAnalysis['difference'] is Complex
+                ? '${(inputAnalysis['difference'] as Complex).magnitude().toDisplay()} V'
+                : 'Unsolved',
+          }),
+          if (inputAnalysis['saturated'] == true)
+            const Text(
+              'Output saturated: do not assume V+ ≈ V−. The values above are the solved input voltages.',
+              style: TextStyle(fontSize: 13, color: Colors.deepOrange),
+            ),
+          const SizedBox(height: 12),
+        ],
+
         if (pinVoltages.isNotEmpty) ...[
           const Text(
             'Pin Voltages:',
@@ -1727,6 +1757,45 @@ class CalcStepsPage extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  List<Widget> _buildOpAmpInputDerivation(dynamic rawSteps) {
+    final steps = rawSteps is List ? rawSteps : const [];
+    return [
+      for (int index = 0; index < steps.length; index++)
+        if (steps[index] is Map)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: _stepDecoration(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Step ${index + 1} · ${steps[index]['title']}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${steps[index]['explanation']}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                for (final equation
+                    in (steps[index]['latexEquations'] as List? ?? []))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7),
+                    child: _latexBlock('$equation', minWidth: 0),
+                  ),
+              ],
+            ),
+          )
+        else
+          Text('${steps[index]}'),
+    ];
   }
 
   Widget _buildMosGainCheckBody(Map<String, dynamic> data) {
@@ -8033,7 +8102,7 @@ class CalcStepsPage extends StatelessWidget {
     }
   }
 
-  Widget _latexBlock(String latex) {
+  Widget _latexBlock(String latex, {double minWidth = 700}) {
     // Matrix entries already use significant figures, not fixed decimals.
     if (!latex.contains(r'\begin{bmatrix}')) {
       latex = formatDisplayText(latex, latex: true, scientificOnly: true);
@@ -8060,7 +8129,7 @@ class CalcStepsPage extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               physics: const ClampingScrollPhysics(),
               child: Container(
-                constraints: const BoxConstraints(minWidth: 700),
+                constraints: BoxConstraints(minWidth: minWidth),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF8FAFC),

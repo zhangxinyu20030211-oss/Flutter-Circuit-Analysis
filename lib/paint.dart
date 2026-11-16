@@ -272,10 +272,6 @@ class RingCircuitPainter extends CustomPainter {
 
     final List<Map<String, dynamic>> elementPositions = [];
 
-    if (!controller.editableTopology) {
-      _drawWires(canvas, wirePaint, elementPositions);
-    }
-
     final double cy = height / 2;
     // Source is drawn on the left vertical wire.
     const double srcX = 22.0;
@@ -596,11 +592,10 @@ class RingCircuitPainter extends CustomPainter {
     // 先画 bridge，并注册 bridge chain 的内部节点，例如 n4
     _drawBridgeElements(canvas, inv, elementPositions);
 
-    if (controller.editableTopology) {
-      // Generated junctions must use this frame's positions, including bridge
-      // junctions, so new connections appear on the first repaint after editing.
-      _drawWires(canvas, wirePaint, elementPositions);
-    }
+    // All connections need this frame's component, terminal and bridge nodes.
+    // Drawing earlier makes preset wires depend on a previous paint's cache,
+    // leaving connections invisible until the user pans or otherwise repaints.
+    _drawWires(canvas, wirePaint, elementPositions);
 
     // 再统一画所有节点
     _renderAllNodes(canvas, inv);
