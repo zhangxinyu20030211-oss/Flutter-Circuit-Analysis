@@ -943,14 +943,13 @@ class RingCircuitPainter extends CustomPainter {
           canvas.restore();
 
           // Label to the right of the element.
-          _drawText(
-            canvas,
-            '$name  ${_formatCompValue(value)}',
-            midPt + Offset(elemH / 2 + 5 * inv, 4 * inv),
-            Colors.teal,
-            8,
-            inv,
-          );
+          final labelPos = midPt + Offset(elemH / 2 + 5 * inv, 4 * inv);
+          if (b['currentLabel'] == 'tail' && type == 'ISRC') {
+            _drawTailCurrentLabel(canvas, value, labelPos, inv);
+          } else {
+            _drawText(canvas, '$name  ${_formatCompValue(value)}', labelPos,
+                Colors.teal, 8, inv);
+          }
 
           // Register nodeA at top, nodeB at bottom.
           if (!_componentEndpoints.containsKey(aName)) {
@@ -976,6 +975,7 @@ class RingCircuitPainter extends CustomPainter {
             type,
             name,
             value,
+            element: b,
           );
           // Only register bridge endpoint positions for nodes that are not
           // already pinned as component endpoints (terminals, op-amp pins).
@@ -1104,8 +1104,9 @@ class RingCircuitPainter extends CustomPainter {
     Offset center,
     String type,
     String name,
-    String value,
-  ) {
+    String value, {
+    Map<String, dynamic>? element,
+  }) {
     double w;
     double h;
 
@@ -1126,19 +1127,19 @@ class RingCircuitPainter extends CustomPainter {
     final Rect rect = Rect.fromCenter(center: center, width: w, height: h);
 
     _drawComponent(canvas, rect, type, inv, wireWv, name, {
+      ...?element,
       'type': type,
       'name': name,
       'value': value,
     });
 
-    _drawText(
-      canvas,
-      '$name  ${_formatCompValue(value)}',
-      center + Offset(-20 * inv, h / 2 + 6 * inv),
-      Colors.teal,
-      8,
-      inv,
-    );
+    final labelPos = center + Offset(-20 * inv, h / 2 + 6 * inv);
+    if (element?['currentLabel'] == 'tail' && type == 'ISRC') {
+      _drawTailCurrentLabel(canvas, value, labelPos, inv);
+    } else {
+      _drawText(canvas, '$name  ${_formatCompValue(value)}', labelPos,
+          Colors.teal, 8, inv);
+    }
 
     return rect;
   }
@@ -1691,7 +1692,17 @@ class RingCircuitPainter extends CustomPainter {
         _drawVoltageSource(canvas, rect, inv, wireWv, isHL, reversed: reversed);
         break;
       case 'ISRC':
-        _drawCurrentSource(canvas, rect, inv, wireWv, isHL, reversed: reversed);
+        _drawCurrentSource(
+          canvas,
+          rect,
+          inv,
+          wireWv,
+          isHL,
+          reversed: reversed,
+          color: element?['symbolColor'] == 'green'
+              ? Colors.green
+              : Colors.red,
+        );
         break;
       case 'VCCS':
         _drawVccs(canvas, rect, inv, wireWv, isHL, reversed: reversed);
@@ -2093,16 +2104,17 @@ class RingCircuitPainter extends CustomPainter {
     double wireWv,
     bool isHL, {
     bool reversed = false,
+    Color color = Colors.red,
   }) {
     final Paint p = Paint()
-      ..color = Colors.red
+      ..color = color
       ..strokeWidth = max(2.5 * inv, 1.2)
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..isAntiAlias = true;
 
     final Paint fill = Paint()
-      ..color = Colors.red
+      ..color = color
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
 
@@ -2812,6 +2824,35 @@ class RingCircuitPainter extends CustomPainter {
       }
     }
     return v.toDisplay();
+  }
+
+  void _drawTailCurrentLabel(Canvas canvas, String raw, Offset pos, double inv) {
+    final formatted = _formatCompValue(raw);
+    final match = RegExp(
+      r'^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)([GMkmunp]?)$',
+    ).firstMatch(formatted);
+    final number = match?.group(1) ?? formatted;
+    final prefix = (match?.group(2) ?? '').replaceAll('u', '\u03bc');
+    var x = pos.dx;
+    void part(String text, double size, double y, {bool italic = false}) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: Colors.teal,
+            fontSize: size * inv,
+            fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(canvas, Offset(x, pos.dy + y * inv));
+      x += painter.width;
+    }
+
+    part('I', 10, 0, italic: true);
+    part('tail', 7, 4);
+    part(' = $number ${prefix}A', 10, 0);
   }
 
   void _drawText(

@@ -2,7 +2,14 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'mos_symbol.dart';
 
-enum MosEquivMode { cutoff, triode, deepTriode, saturation, smallSignal, smallSignalHF }
+enum MosEquivMode {
+  cutoff,
+  triode,
+  deepTriode,
+  saturation,
+  smallSignal,
+  smallSignalHF,
+}
 
 /// Standalone painter that draws [MOSFET symbol] ⇒ [Equivalent circuit].
 ///
@@ -19,12 +26,12 @@ class MosEquivPainter extends CustomPainter {
   });
 
   // ── colour palette ────────────────────────────────────────────────────────
-  static const Color _mosCol  = Color(0xFF3949AB); // indigo – MOS symbol
-  static const Color _rCol    = Color(0xFF2E7D32); // green  – resistor
-  static const Color _iCol    = Color(0xFFC62828); // red    – current source
-  static const Color _ssCol   = Color(0xFF00695C); // teal   – small-signal
-  static const Color _wire    = Color(0xFF37474F); // dark   – wires
-  static const Color _ctrl    = Color(0xFF6D4C41); // brown  – control arrow
+  static const Color _mosCol = Color(0xFF3949AB); // indigo – MOS symbol
+  static const Color _rCol = Color(0xFF2E7D32); // green  – resistor
+  static const Color _iCol = Color(0xFFC62828); // red    – current source
+  static const Color _ssCol = Color(0xFF00695C); // teal   – small-signal
+  static const Color _wire = Color(0xFF37474F); // dark   – wires
+  static const Color _ctrl = Color(0xFF6D4C41); // brown  – control arrow
 
   // ── entry point ──────────────────────────────────────────────────────────
   @override
@@ -32,9 +39,10 @@ class MosEquivPainter extends CustomPainter {
     final double w = size.width;
     final double h = size.height;
 
-    final double mosRight  = w * 0.38;
-    final double arrowCx   = w * 0.47;
-    final double equivLeft = w * 0.56;
+    final bool hf = mode == MosEquivMode.smallSignalHF;
+    final double mosRight = w * (hf ? 0.25 : 0.38);
+    final double arrowCx = w * (hf ? 0.31 : 0.47);
+    final double equivLeft = w * (hf ? 0.36 : 0.56);
 
     final Rect mosRect = Rect.fromLTRB(w * 0.02, h * 0.08, mosRight, h * 0.92);
     _drawMosLeft(canvas, mosRect);
@@ -74,38 +82,38 @@ class MosEquivPainter extends CustomPainter {
     // top bar
     canvas.drawLine(
       Offset(center.dx - hw, center.dy - hh * 0.5),
-      Offset(center.dx,      center.dy - hh * 0.5),
+      Offset(center.dx, center.dy - hh * 0.5),
       p,
     );
     // bottom bar
     canvas.drawLine(
       Offset(center.dx - hw, center.dy + hh * 0.5),
-      Offset(center.dx,      center.dy + hh * 0.5),
+      Offset(center.dx, center.dy + hh * 0.5),
       p,
     );
     // arrowhead
     final Path arr = Path()
       ..moveTo(center.dx + hw * 0.6, center.dy)
-      ..lineTo(center.dx,            center.dy - hh * 0.85)
-      ..lineTo(center.dx,            center.dy + hh * 0.85)
+      ..lineTo(center.dx, center.dy - hh * 0.85)
+      ..lineTo(center.dx, center.dy + hh * 0.85)
       ..close();
     canvas.drawPath(arr, fill);
   }
 
   // ── equivalent circuit (right panel) ─────────────────────────────────────
   void _drawEquiv(Canvas canvas, Rect r) {
-    final double cx   = r.left + r.width * 0.35;
-    final double gx   = r.right - r.width * 0.04;
+    final double cx = r.left + r.width * 0.35;
+    final double gx = r.right - r.width * 0.04;
 
     final Offset dPt = Offset(cx, r.top);
     final Offset sPt = Offset(cx, r.bottom);
     final Offset gPt = Offset(gx, r.center.dy);
 
     final double compH = r.height * 0.44;
-    final double compW = r.width  * 0.42;
+    final double compW = r.width * 0.42;
     final Rect compR = Rect.fromCenter(
       center: Offset(cx, r.center.dy),
-      width:  compW,
+      width: compW,
       height: compH,
     );
 
@@ -116,8 +124,10 @@ class MosEquivPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     // D-wire and S-wire (vertical, to/from component)
-    canvas.drawLine(dPt, Offset(cx, compR.top),    wirePaint);
-    canvas.drawLine(Offset(cx, compR.bottom), sPt, wirePaint);
+    if (mode != MosEquivMode.smallSignalHF) {
+      canvas.drawLine(dPt, Offset(cx, compR.top), wirePaint);
+      canvas.drawLine(Offset(cx, compR.bottom), sPt, wirePaint);
+    }
 
     // ── component ──────────────────────────────────────────────────────────
     switch (mode) {
@@ -182,9 +192,9 @@ class MosEquivPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
-    final double mx  = r.center.dx;
-    final double zw  = r.width  * 0.28;   // narrower amplitude
-    final double seg = r.height / 7.0;    // 3 R-L pairs = 3 转折
+    final double mx = r.center.dx;
+    final double zw = r.width * 0.28; // narrower amplitude
+    final double seg = r.height / 7.0; // 3 R-L pairs = 3 转折
 
     final Path path = Path()
       ..moveTo(mx, r.top)
@@ -194,7 +204,7 @@ class MosEquivPainter extends CustomPainter {
       ..lineTo(mx - zw, r.top + 4 * seg)
       ..lineTo(mx + zw, r.top + 5 * seg)
       ..lineTo(mx - zw, r.top + 6 * seg)
-      ..lineTo(mx,      r.bottom);
+      ..lineTo(mx, r.bottom);
 
     canvas.drawPath(path, p);
   }
@@ -212,7 +222,7 @@ class MosEquivPainter extends CustomPainter {
       ..isAntiAlias = true;
 
     final Offset center = r.center;
-    final double rad  = min(r.width, r.height) * 0.46;
+    final double rad = min(r.width, r.height) * 0.46;
     canvas.drawCircle(center, rad, stroke);
 
     final double al = rad * 0.52;
@@ -222,12 +232,12 @@ class MosEquivPainter extends CustomPainter {
       // shaft top→centre
       canvas.drawLine(
         Offset(center.dx, center.dy - al * 0.55),
-        Offset(center.dx, center.dy + al * 0.1),
+        Offset(center.dx, center.dy + al - aw * 0.5),
         stroke,
       );
       // filled arrowhead pointing down
       final Path arr = Path()
-        ..moveTo(center.dx,      center.dy + al)
+        ..moveTo(center.dx, center.dy + al)
         ..lineTo(center.dx - aw, center.dy + al - aw * 1.1)
         ..lineTo(center.dx + aw, center.dy + al - aw * 1.1)
         ..close();
@@ -235,11 +245,11 @@ class MosEquivPainter extends CustomPainter {
     } else {
       canvas.drawLine(
         Offset(center.dx, center.dy + al * 0.55),
-        Offset(center.dx, center.dy - al * 0.1),
+        Offset(center.dx, center.dy - al + aw * 0.5),
         stroke,
       );
       final Path arr = Path()
-        ..moveTo(center.dx,      center.dy - al)
+        ..moveTo(center.dx, center.dy - al)
         ..lineTo(center.dx - aw, center.dy - al + aw * 1.1)
         ..lineTo(center.dx + aw, center.dy - al + aw * 1.1)
         ..close();
@@ -283,15 +293,21 @@ class MosEquivPainter extends CustomPainter {
     );
 
     // ro wires
-    canvas.drawLine(dL, Offset(lx, roRect.top),    wire);
-    canvas.drawLine(Offset(lx, roRect.bottom), sL,  wire);
+    canvas.drawLine(dL, Offset(lx, roRect.top), wire);
+    canvas.drawLine(Offset(lx, roRect.bottom), sL, wire);
     // VCCS wires
-    canvas.drawLine(dR, Offset(rx, vccsRect.top),   wire);
+    canvas.drawLine(dR, Offset(rx, vccsRect.top), wire);
     canvas.drawLine(Offset(rx, vccsRect.bottom), sR, wire);
 
     // ro (resistor)
     _vertZigzag(canvas, roRect, _rCol);
-    _text(canvas, 'ro', Offset(roRect.left - 14, roRect.center.dy - 5), _rCol, 9);
+    _text(
+      canvas,
+      'ro',
+      Offset(roRect.left - 14, roRect.center.dy - 5),
+      _rCol,
+      9,
+    );
 
     // gm·Vgs (VCCS diamond)
     _vertVccs(canvas, vccsRect, isNmos, _ssCol);
@@ -304,16 +320,29 @@ class MosEquivPainter extends CustomPainter {
     // labels
     final String dLbl = isNmos ? 'D' : 'S';
     final String sLbl = isNmos ? 'S' : 'D';
-    _text(canvas, dLbl, Offset(dL.dx - 10, r.top - 1),    _wire, 10, bold: true);
-    _text(canvas, sLbl, Offset(sL.dx - 10, r.bottom - 11), _wire, 10, bold: true);
-    _text(canvas, 'G',  Offset(gx + 3, r.center.dy + 5),   _wire, 10, bold: true);
-    _dot(canvas, Offset((lx + rx) / 2, r.top),    _wire);
+    _text(canvas, dLbl, Offset(dL.dx - 10, r.top - 1), _wire, 10, bold: true);
+    _text(
+      canvas,
+      sLbl,
+      Offset(sL.dx - 10, r.bottom - 11),
+      _wire,
+      10,
+      bold: true,
+    );
+    _text(canvas, 'G', Offset(gx + 3, r.center.dy + 5), _wire, 10, bold: true);
+    _dot(canvas, Offset((lx + rx) / 2, r.top), _wire);
     _dot(canvas, Offset((lx + rx) / 2, r.bottom), _wire);
     _dot(canvas, gPt, _ctrl);
   }
 
   // ── vertical VCCS (diamond) ───────────────────────────────────────────────
-  void _vertVccs(Canvas canvas, Rect r, bool arrowDown, Color c) {
+  void _vertVccs(
+    Canvas canvas,
+    Rect r,
+    bool arrowDown,
+    Color c, {
+    bool showLabel = true,
+  }) {
     final Paint p = Paint()
       ..color = c
       ..strokeWidth = 1.6
@@ -325,14 +354,14 @@ class MosEquivPainter extends CustomPainter {
       ..isAntiAlias = true;
 
     final Offset center = r.center;
-    final double rx2 = r.width  * 0.5;
+    final double rx2 = r.width * 0.5;
     final double ry2 = r.height * 0.5;
 
     // diamond
     final Path diamond = Path()
-      ..moveTo(center.dx,       center.dy - ry2)
+      ..moveTo(center.dx, center.dy - ry2)
       ..lineTo(center.dx + rx2, center.dy)
-      ..lineTo(center.dx,       center.dy + ry2)
+      ..lineTo(center.dx, center.dy + ry2)
       ..lineTo(center.dx - rx2, center.dy)
       ..close();
     canvas.drawPath(diamond, p);
@@ -342,24 +371,24 @@ class MosEquivPainter extends CustomPainter {
     final double aw = ry2 * 0.25;
     if (arrowDown) {
       canvas.drawLine(
-        Offset(center.dx, center.dy - al * 0.4),
-        Offset(center.dx, center.dy + al * 0.1),
+        Offset(center.dx, center.dy - al),
+        Offset(center.dx, center.dy + al - aw),
         p,
       );
       final Path arr = Path()
-        ..moveTo(center.dx,      center.dy + al)
+        ..moveTo(center.dx, center.dy + al)
         ..lineTo(center.dx - aw, center.dy + al - aw)
         ..lineTo(center.dx + aw, center.dy + al - aw)
         ..close();
       canvas.drawPath(arr, fill);
     } else {
       canvas.drawLine(
-        Offset(center.dx, center.dy + al * 0.4),
-        Offset(center.dx, center.dy - al * 0.1),
+        Offset(center.dx, center.dy + al),
+        Offset(center.dx, center.dy - al + aw),
         p,
       );
       final Path arr = Path()
-        ..moveTo(center.dx,      center.dy - al)
+        ..moveTo(center.dx, center.dy - al)
         ..lineTo(center.dx - aw, center.dy - al + aw)
         ..lineTo(center.dx + aw, center.dy - al + aw)
         ..close();
@@ -367,7 +396,15 @@ class MosEquivPainter extends CustomPainter {
     }
 
     // "gm·Vgs" label
-    _text(canvas, 'gm·Vgs', Offset(center.dx - rx2 - 2, center.dy + ry2 + 2), c, 8);
+    if (showLabel) {
+      _text(
+        canvas,
+        'gm·Vgs',
+        Offset(center.dx - rx2 - 2, center.dy + ry2 + 2),
+        c,
+        8,
+      );
+    }
   }
 
   // ── dashed control arrow ──────────────────────────────────────────────────
@@ -397,7 +434,7 @@ class MosEquivPainter extends CustomPainter {
     // arrowhead
     final double angle = atan2(dy, dx);
     const double aLen = 6.0;
-    const double aW   = 3.0;
+    const double aW = 3.0;
     final Path arr = Path()
       ..moveTo(to.dx, to.dy)
       ..lineTo(
@@ -409,16 +446,28 @@ class MosEquivPainter extends CustomPainter {
         to.dy - aLen * sin(angle) + aW * cos(angle),
       )
       ..close();
-    canvas.drawPath(arr, Paint()..color = c.withValues(alpha: 0.75)..style = PaintingStyle.fill);
+    canvas.drawPath(
+      arr,
+      Paint()
+        ..color = c.withValues(alpha: 0.75)
+        ..style = PaintingStyle.fill,
+    );
   }
 
   // ── terminal labels & dots ─────────────────────────────────────────────────
   void _termLabels(Canvas canvas, Rect r, Offset dPt, Offset sPt, Offset gPt) {
     final String dLbl = isNmos ? 'D' : 'S';
     final String sLbl = isNmos ? 'S' : 'D';
-    _text(canvas, dLbl, Offset(dPt.dx - 12, r.top - 2),     _wire, 10, bold: true);
-    _text(canvas, sLbl, Offset(sPt.dx - 12, r.bottom - 11), _wire, 10, bold: true);
-    _text(canvas, 'G',  Offset(gPt.dx + 3, gPt.dy + 3),     _wire, 10, bold: true);
+    _text(canvas, dLbl, Offset(dPt.dx - 12, r.top - 2), _wire, 10, bold: true);
+    _text(
+      canvas,
+      sLbl,
+      Offset(sPt.dx - 12, r.bottom - 11),
+      _wire,
+      10,
+      bold: true,
+    );
+    _text(canvas, 'G', Offset(gPt.dx + 3, gPt.dy + 3), _wire, 10, bold: true);
     _dot(canvas, dPt, _wire);
     _dot(canvas, sPt, _wire);
     _dot(canvas, gPt, _ctrl);
@@ -428,118 +477,164 @@ class MosEquivPainter extends CustomPainter {
   /// Draws the complete MOS small-signal model (Razavi Fig. 2.39):
   ///   gm·Vgs VCCS ∥ ro  +  Cgd (G-D) + Cgs (G-S) + Cdb (D-B) + Csb (S-B)
   void _drawSmallSignalHF(Canvas canvas, Rect r, double cx, double gx) {
-    final double dY      = r.top    + r.height * 0.18;
-    final double sY      = r.bottom - r.height * 0.18;
-    final double spacing = r.width  * 0.19;
-    final double lx      = cx - spacing * 0.5;
-    final double rx      = cx + spacing * 0.5;
-    final double cdbX    = r.left   + r.width * 0.10;
-    final double gxHF    = r.right  - r.width * 0.14;
-    final double cgsMid  = (dY + sY) * 0.5;
-    final double cgdMid  = (rx + gxHF) * 0.5;
-    final double compCY  = cgsMid;
-
-    const double cpG = 4.0;
-    const double cpL = 7.0;
-    const Color capColor = Color(0xFF0D47A1);
-
-    final Paint wire = Paint()
+    // D is the upper rail for both devices; PMOS reverses only the source arrow.
+    final dY = r.top + r.height * 0.30;
+    final sY = r.top + r.height * 0.70;
+    final gateX = r.left + r.width * 0.12;
+    final gmX = r.left + r.width * 0.45;
+    final roX = r.left + r.width * 0.68;
+    final bulkCapX = r.left + r.width * 0.88;
+    final midY = (dY + sY) / 2;
+    const gap = 4.0;
+    const plate = 7.0;
+    const labelSize = 13.0;
+    const capColor = Color(0xFF0D47A1);
+    final wire = Paint()
       ..color = _wire
       ..strokeWidth = 1.8
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-
-    final Paint cap = Paint()
+      ..style = PaintingStyle.stroke;
+    final cap = Paint()
       ..color = capColor
       ..strokeWidth = 1.8
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.square;
+      ..style = PaintingStyle.stroke;
 
-    // D bus: cdbX → rx, then Cgd cap → gxHF
-    canvas.drawLine(Offset(cdbX, dY), Offset(rx, dY), wire);
-    _horizCap(canvas, Offset(rx, dY), Offset(gxHF, dY), cpG, cpL, cap);
-    _text(canvas, 'Cgd', Offset(cgdMid - 8, dY - cpL - 12), capColor, 8.5);
-
-    // S bus: cdbX → gxHF
-    canvas.drawLine(Offset(cdbX, sY), Offset(gxHF, sY), wire);
-
-    // G wire: (gxHF, dY) → [Cgs] → (gxHF, sY)
-    canvas.drawLine(Offset(gxHF, dY), Offset(gxHF, cgsMid - cpG), cap);
-    canvas.drawLine(Offset(gxHF - cpL, cgsMid - cpG), Offset(gxHF + cpL, cgsMid - cpG), cap);
-    canvas.drawLine(Offset(gxHF - cpL, cgsMid + cpG), Offset(gxHF + cpL, cgsMid + cpG), cap);
-    canvas.drawLine(Offset(gxHF, cgsMid + cpG), Offset(gxHF, sY), cap);
-    _text(canvas, 'Cgs', Offset(gxHF + cpL + 2, cgsMid - 5), capColor, 8.5);
-
-    // Cdb: (cdbX, dY) → UP → GND
-    final double cdbGndY = r.top    + 12.0;
-    final double cdbMidY = (dY + cdbGndY) * 0.5;
-    canvas.drawLine(Offset(cdbX, dY),            Offset(cdbX, cdbMidY + cpG), cap);
-    canvas.drawLine(Offset(cdbX - cpL, cdbMidY + cpG), Offset(cdbX + cpL, cdbMidY + cpG), cap);
-    canvas.drawLine(Offset(cdbX - cpL, cdbMidY - cpG), Offset(cdbX + cpL, cdbMidY - cpG), cap);
-    canvas.drawLine(Offset(cdbX, cdbMidY - cpG), Offset(cdbX, cdbGndY), cap);
-    _drawGnd(canvas, Offset(cdbX, cdbGndY), cap, up: true);
-    _text(canvas, 'Cdb', Offset(cdbX + cpL + 2, cdbMidY - 5), capColor, 8.5);
-
-    // Csb: (cdbX, sY) → DOWN → GND
-    final double csbGndY = r.bottom - 12.0;
-    final double csbMidY = (sY + csbGndY) * 0.5;
-    canvas.drawLine(Offset(cdbX, sY),            Offset(cdbX, csbMidY - cpG), cap);
-    canvas.drawLine(Offset(cdbX - cpL, csbMidY - cpG), Offset(cdbX + cpL, csbMidY - cpG), cap);
-    canvas.drawLine(Offset(cdbX - cpL, csbMidY + cpG), Offset(cdbX + cpL, csbMidY + cpG), cap);
-    canvas.drawLine(Offset(cdbX, csbMidY + cpG), Offset(cdbX, csbGndY), cap);
-    _drawGnd(canvas, Offset(cdbX, csbGndY), cap, up: false);
-    _text(canvas, 'Csb', Offset(cdbX + cpL + 2, csbMidY - 5), capColor, 8.5);
-
-    // ro between dY and sY at lx
-    final double compH = (sY - dY) * 0.65;
-    final double compW = spacing * 0.75;
-    final Rect roRect = Rect.fromCenter(
-      center: Offset(lx, compCY), width: compW, height: compH,
+    // The only G-D path is through Cgd, never a continuous wire.
+    _horizCap(canvas, Offset(gateX, dY), Offset(gmX, dY), gap, plate, cap);
+    canvas.drawLine(Offset(gmX, dY), Offset(bulkCapX, dY), wire);
+    canvas.drawLine(Offset(gateX, sY), Offset(bulkCapX, sY), wire);
+    _subscriptLabel(
+      canvas,
+      [('C', 'gd')],
+      Offset((gateX + gmX) / 2 - 11, dY - 27),
+      capColor,
+      labelSize,
     );
-    canvas.drawLine(Offset(lx, dY), Offset(lx, roRect.top), wire);
-    canvas.drawLine(Offset(lx, roRect.bottom), Offset(lx, sY), wire);
+
+    void verticalCap(double x, double from, double to, String label) {
+      final middle = (from + to) / 2;
+      canvas.drawLine(Offset(x, from), Offset(x, middle - gap), wire);
+      canvas.drawLine(
+        Offset(x - plate, middle - gap),
+        Offset(x + plate, middle - gap),
+        cap,
+      );
+      canvas.drawLine(
+        Offset(x - plate, middle + gap),
+        Offset(x + plate, middle + gap),
+        cap,
+      );
+      canvas.drawLine(Offset(x, middle + gap), Offset(x, to), wire);
+      _subscriptLabel(
+        canvas,
+        [('C', label)],
+        Offset(x + plate + 4, middle - 8),
+        capColor,
+        labelSize,
+      );
+    }
+
+    // Cgs: G-S. Cdb and Csb: D and S to the solver's AC reference.
+    verticalCap(gateX, dY, sY, 'gs');
+    final topGround = r.top + 12;
+    final bottomGround = r.bottom - 12;
+    verticalCap(bulkCapX, topGround, dY, 'db');
+    verticalCap(bulkCapX, sY, bottomGround, 'sb');
+    _drawGnd(canvas, Offset(bulkCapX, topGround), wire, up: true);
+    _drawGnd(canvas, Offset(bulkCapX, bottomGround), wire);
+
+    final gmRect = Rect.fromCenter(
+      center: Offset(gmX, midY),
+      width: 34,
+      height: 48,
+    );
+    canvas.drawLine(Offset(gmX, dY), Offset(gmX, gmRect.top), wire);
+    canvas.drawLine(Offset(gmX, gmRect.bottom), Offset(gmX, sY), wire);
+    _vertVccs(canvas, gmRect, isNmos, _ssCol, showLabel: false);
+    _subscriptLabel(
+      canvas,
+      [('g', 'm'), ('\u00b7', ''), ('v', isNmos ? 'gs' : 'sg')],
+      Offset(gmRect.right + 5, midY - 8),
+      _ssCol,
+      labelSize,
+    );
+
+    final roRect = Rect.fromCenter(
+      center: Offset(roX, midY),
+      width: 24,
+      height: 55,
+    );
+    canvas.drawLine(Offset(roX, dY), Offset(roX, roRect.top), wire);
+    canvas.drawLine(Offset(roX, roRect.bottom), Offset(roX, sY), wire);
     _vertZigzag(canvas, roRect, _rCol);
-    _text(canvas, 'ro', Offset(roRect.left - 14, compCY - 5), _rCol, 9);
-
-    // gm·Vgs VCCS at rx
-    final Rect vccsRect = Rect.fromCenter(
-      center: Offset(rx, compCY), width: compW * 1.1, height: compH * 0.72,
+    _subscriptLabel(
+      canvas,
+      [('r', 'o')],
+      Offset(roRect.right + 5, midY - 8),
+      _rCol,
+      labelSize,
     );
-    canvas.drawLine(Offset(rx, dY), Offset(rx, vccsRect.top), wire);
-    canvas.drawLine(Offset(rx, vccsRect.bottom), Offset(rx, sY), wire);
-    _vertVccs(canvas, vccsRect, isNmos, _ssCol);
 
-    // Vgs control arrow from G node (above Cgs) to VCCS
-    final double ctrlY = (dY + cgsMid - cpG) * 0.5;
-    _controlArrow(canvas, Offset(gxHF, ctrlY), Offset(vccsRect.right, compCY), _ctrl);
-    _text(canvas, 'Vgs', Offset(gxHF - 28, ctrlY - 11), _ctrl, 9);
-
-    // junction dots
-    _dot(canvas, Offset(cdbX, dY),    _wire);
-    _dot(canvas, Offset(cdbX, sY),    _wire);
-    _dot(canvas, Offset(lx,   dY),    _wire);
-    _dot(canvas, Offset(lx,   sY),    _wire);
-    _dot(canvas, Offset(gxHF, dY),    _ctrl);
-    _dot(canvas, Offset(gxHF, sY),    _ctrl);
-    _dot(canvas, Offset(gxHF, ctrlY), _ctrl);
-
-    // terminal labels
-    final String dLbl = isNmos ? 'D' : 'S';
-    final String sLbl = isNmos ? 'S' : 'D';
-    _text(canvas, dLbl, Offset(lx - 8,    dY - 12), _wire, 10, bold: true);
-    _text(canvas, sLbl, Offset(lx - 8,    sY + 3),  _wire, 10, bold: true);
-    _text(canvas, 'G',  Offset(gxHF - 10, dY - 12), _wire, 10, bold: true);
+    for (final point in [
+      Offset(gateX, dY),
+      Offset(gateX, sY),
+      Offset(gmX, dY),
+      Offset(gmX, sY),
+      Offset(roX, dY),
+      Offset(roX, sY),
+      Offset(bulkCapX, dY),
+      Offset(bulkCapX, sY),
+    ]) {
+      _dot(canvas, point, _wire);
+    }
+    _text(canvas, 'G', Offset(gateX - 5, dY - 19), _wire, 11, bold: true);
+    _text(canvas, 'D', Offset(roX - 5, dY - 19), _wire, 11, bold: true);
+    _text(canvas, 'S', Offset(roX - 5, sY + 5), _wire, 11, bold: true);
+    _text(
+      canvas,
+      isNmos ? '+' : '-',
+      Offset(gateX - 19, dY + 8),
+      _ctrl,
+      12,
+      bold: true,
+    );
+    _text(
+      canvas,
+      isNmos ? '-' : '+',
+      Offset(gateX - 19, sY - 22),
+      _ctrl,
+      12,
+      bold: true,
+    );
+    _subscriptLabel(
+      canvas,
+      [('v', isNmos ? 'gs' : 'sg')],
+      Offset(gateX - 40, midY - 8),
+      _ctrl,
+      labelSize,
+    );
   }
 
   /// Horizontal capacitor symbol from [from] to [to] (same y).
-  void _horizCap(Canvas canvas, Offset from, Offset to,
-      double cpG, double cpL, Paint p) {
+  void _horizCap(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    double cpG,
+    double cpL,
+    Paint p,
+  ) {
     final Offset mid = Offset((from.dx + to.dx) * 0.5, from.dy);
     canvas.drawLine(from, Offset(mid.dx - cpG, mid.dy), p);
-    canvas.drawLine(Offset(mid.dx - cpG, mid.dy - cpL),
-                    Offset(mid.dx - cpG, mid.dy + cpL), p);
-    canvas.drawLine(Offset(mid.dx + cpG, mid.dy - cpL),
-                    Offset(mid.dx + cpG, mid.dy + cpL), p);
+    canvas.drawLine(
+      Offset(mid.dx - cpG, mid.dy - cpL),
+      Offset(mid.dx - cpG, mid.dy + cpL),
+      p,
+    );
+    canvas.drawLine(
+      Offset(mid.dx + cpG, mid.dy - cpL),
+      Offset(mid.dx + cpG, mid.dy + cpL),
+      p,
+    );
     canvas.drawLine(Offset(mid.dx + cpG, mid.dy), to, p);
   }
 
@@ -548,19 +643,73 @@ class MosEquivPainter extends CustomPainter {
   void _drawGnd(Canvas canvas, Offset pos, Paint p, {bool up = false}) {
     const double w1 = 7.0, w2 = 4.5, w3 = 2.0;
     final double d = up ? -3.5 : 3.5;
-    canvas.drawLine(Offset(pos.dx - w1, pos.dy),       Offset(pos.dx + w1, pos.dy),       p);
-    canvas.drawLine(Offset(pos.dx - w2, pos.dy + d),   Offset(pos.dx + w2, pos.dy + d),   p);
-    canvas.drawLine(Offset(pos.dx - w3, pos.dy + d*2), Offset(pos.dx + w3, pos.dy + d*2), p);
+    canvas.drawLine(
+      Offset(pos.dx - w1, pos.dy),
+      Offset(pos.dx + w1, pos.dy),
+      p,
+    );
+    canvas.drawLine(
+      Offset(pos.dx - w2, pos.dy + d),
+      Offset(pos.dx + w2, pos.dy + d),
+      p,
+    );
+    canvas.drawLine(
+      Offset(pos.dx - w3, pos.dy + d * 2),
+      Offset(pos.dx + w3, pos.dy + d * 2),
+      p,
+    );
   }
 
   // ── helpers ───────────────────────────────────────────────────────────────
-  void _dot(Canvas canvas, Offset pos, Color c) {
-    canvas.drawCircle(pos, 2.8,
-        Paint()..color = c..style = PaintingStyle.fill..isAntiAlias = true);
+  void _subscriptLabel(
+    Canvas canvas,
+    List<(String, String)> parts,
+    Offset pos,
+    Color color,
+    double size,
+  ) {
+    var x = pos.dx;
+    for (final (base, subscript) in parts) {
+      for (final (text, fontSize, yOffset) in [
+        (base, size, 0.0),
+        (subscript, size * 0.72, size * 0.34),
+      ]) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: TextStyle(
+              color: color,
+              fontSize: fontSize,
+              fontFamily: 'monospace',
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        painter.paint(canvas, Offset(x, pos.dy + yOffset));
+        x += painter.width;
+      }
+    }
   }
 
-  void _text(Canvas canvas, String text, Offset pos, Color c, double size,
-      {bool bold = false}) {
+  void _dot(Canvas canvas, Offset pos, Color c) {
+    canvas.drawCircle(
+      pos,
+      2.8,
+      Paint()
+        ..color = c
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+  }
+
+  void _text(
+    Canvas canvas,
+    String text,
+    Offset pos,
+    Color c,
+    double size, {
+    bool bold = false,
+  }) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
@@ -578,7 +727,5 @@ class MosEquivPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(MosEquivPainter old) =>
-      old.isNmos != isNmos ||
-      old.mode != mode ||
-      old.valueLabel != valueLabel;
+      old.isNmos != isNmos || old.mode != mode || old.valueLabel != valueLabel;
 }

@@ -275,6 +275,7 @@ class CircuitController extends ChangeNotifier {
   // Small-signal parameters from the most recent pass-2 AC solve, keyed by MOS name.
   final Map<String, double> _lastMosGm = {};
   final Map<String, double> _lastMosGds = {};
+  final Map<String, Complex> _mosBiasVoltages = {};
 
   final Map<String, Map<String, dynamic>> elementPositions = {};
 
@@ -3416,7 +3417,9 @@ class CircuitController extends ChangeNotifier {
 
     // dt: BE is unconditionally stable, but use fine dt for shape accuracy.
     final double gmMax = kN * max(0.0, vdd - vthN);
-    final double dtTarget = gmMax > 0 ? cload / (gmMax * 5.0) : period / 200.0;
+    final double dtTarget = gmMax > 0 && cload > 0
+        ? cload / (gmMax * 5.0)
+        : period / 200.0;
     final double dt = min(period / 50.0, dtTarget);
     final int totalSteps = (tEnd / dt).ceil();
     final int stride = max(1, totalSteps ~/ 1000);
@@ -4058,7 +4061,20 @@ class CircuitController extends ChangeNotifier {
       return;
     }
 
-    if (loadedCircuitKind == 'nmos_cs_amp' || _looksLikeNmosRdCommonSource()) {
+    if (loadedCircuitKind == 'nmos_cs_amp') {
+      final cap = bridgeElements.where(
+        (e) => e['type'] == 'C' &&
+            ((e['nodeA'] == 'OUT' && e['nodeB'] == 'GND') ||
+                (e['nodeA'] == 'GND' && e['nodeB'] == 'OUT')),
+      );
+      final cload = cap.isEmpty
+          ? 0.0
+          : (parseVal((cap.first['value'] ?? '').toString()) ?? 0.0);
+      runNmosResLoadNrTransient(cload: cload);
+      return;
+    }
+
+    if (_looksLikeNmosRdCommonSource()) {
       runNmosResLoadNrTransient();
       return;
     }
@@ -4349,9 +4365,8 @@ class CircuitController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// AC frequency sweep for the NMOS CS amp.
-  /// Temporarily inserts a Cload (default 10 pF) from OUT→GND so the
-  /// transfer function has a real pole at f3dB = 1/(2π·RD·Cload).
+  /// AC frequency sweep for the NMOS CS amp or source follower.
+  /// Updates the CS amp's visible Cload; the follower uses a temporary load.
   void runAcSweep({double cload = 10e-12}) {
     final bool isCsAmp = loadedCircuitKind == 'nmos_cs_amp';
     final bool isSourceFollower = loadedCircuitKind == 'nmos_source_follower';
@@ -4414,16 +4429,26 @@ class CircuitController extends ChangeNotifier {
 
     const String cloadId = '__CLOAD_ACSWEEP__';
     final double originalFreq = frequency;
+    final double? originalVoltageMag = voltageMag;
 
     bridgeElements.removeWhere((e) => e['id'] == cloadId);
-    bridgeElements.add({
-      'id': cloadId,
-      'type': 'C',
-      'name': 'Cload',
-      'nodeA': 'OUT',
-      'nodeB': 'GND',
-      'value': cload.toString(),
-    });
+    final existingLoad = isCsAmp
+        ? bridgeElements.where((e) => e['type'] == 'C' &&
+            ((e['nodeA'] == 'OUT' && e['nodeB'] == 'GND') ||
+                (e['nodeA'] == 'GND' && e['nodeB'] == 'OUT'))).firstOrNull
+        : null;
+    if (existingLoad != null) {
+      existingLoad['value'] = cload.toString();
+    } else {
+      bridgeElements.add({
+        'id': isCsAmp ? _newId() : cloadId,
+        'type': 'C',
+        'name': 'Cload',
+        'nodeA': 'OUT',
+        'nodeB': 'GND',
+        'value': cload.toString(),
+      });
+    }
 
     try {
       buildNetlist();
@@ -4435,6 +4460,7 @@ class CircuitController extends ChangeNotifier {
 
       final double vinAmp =
           (vinTerminal['acAmplitude'] as num?)?.toDouble() ?? 0.01;
+      voltageMag = vinAmp;
 
       solveAcByMNA(
         vSource: vinAmp,
@@ -4573,6 +4599,7 @@ class CircuitController extends ChangeNotifier {
     } finally {
       bridgeElements.removeWhere((e) => e['id'] == cloadId);
       frequency = originalFreq;
+      voltageMag = originalVoltageMag;
       notifyListeners();
     }
   }
@@ -4628,6 +4655,15 @@ class CircuitController extends ChangeNotifier {
       'nodeA': 'VDD',
       'nodeB': 'OUT',
       'value': '10000',
+    });
+
+    bridgeElements.add({
+      'id': _newId(),
+      'type': 'C',
+      'name': 'Cload',
+      'nodeA': 'OUT',
+      'nodeB': 'GND',
+      'value': '1n',
     });
 
     final nmos = mnaMosfets.firstWhere(
@@ -4807,13 +4843,13 @@ class CircuitController extends ChangeNotifier {
     );
     addTerminal(
       name: 'VINN',
-      position: const Offset(610, 230),
+      position: const Offset(455, 230),
       fixedVoltage: 2.5,
       acAmplitude: 0.0,
     );
     addTerminal(name: 'OUTP', position: const Offset(380, 140));
     addTerminal(name: 'OUTN', position: const Offset(540, 140));
-    addTerminal(name: 'NTAIL', position: const Offset(460, 295));
+    addTerminal(name: 'NTAIL', position: const Offset(460, 299));
     addTerminal(
       name: 'GND',
       position: const Offset(460, 360),
@@ -4865,6 +4901,8 @@ class CircuitController extends ChangeNotifier {
       'id': _newId(),
       'type': 'ISRC',
       'name': 'Itail',
+      'symbolColor': 'green',
+      'currentLabel': 'tail',
       'nodeA': 'NTAIL',
       'nodeB': 'GND',
       'value': '0.0005',
@@ -7494,14 +7532,14 @@ class CircuitController extends ChangeNotifier {
     }
     Map? target;
     for (final bridge in bridgeElements) {
-      if (bridge['id'] == id && bridge['type'] == 'R') {
+      if (bridge['id'] == id && (bridge['type'] == 'R' || bridge['type'] == 'C')) {
         target = bridge;
         break;
       }
       if (bridge['type'] == 'CHAIN') {
         for (final element
             in (bridge['elements'] as List? ?? []).whereType<Map>()) {
-          if (element['id'] == id && element['type'] == 'R') {
+          if (element['id'] == id && (element['type'] == 'R' || element['type'] == 'C')) {
             target = element;
             break;
           }
@@ -12459,6 +12497,7 @@ class CircuitController extends ChangeNotifier {
 
     if (!mosSecondPass) {
       nodeVoltagesAC.clear();
+      _mosBiasVoltages.clear();
     }
     if (!mosSecondPass && satOverride == null) {
       opAmpSaturationMap = {};
@@ -13032,6 +13071,9 @@ class CircuitController extends ChangeNotifier {
     });
 
     if (hasMos && !mosSecondPass && enableMosAcSmallSignal) {
+      _mosBiasVoltages
+        ..clear()
+        ..addAll(nodeVoltagesAC);
       addStep(
         'MOS Second Solve',
         data: {
@@ -14042,7 +14084,7 @@ class CircuitController extends ChangeNotifier {
         final String localGnd = _netEnd == null ? '' : dsu.find(_netEnd!);
 
         double nodeV(String n) {
-          final z = nodeVoltagesAC[n];
+          final z = mosSecondPass ? _mosBiasVoltages[n] : nodeVoltagesAC[n];
           if (z != null) return z.real;
 
           for (final term in terminals) {
@@ -14415,7 +14457,6 @@ class CircuitController extends ChangeNotifier {
         // ── High-frequency complete small-signal model (educational step) ──
         if (!suppressSteps &&
             useMosSmallSignal &&
-            newState == 'ON' &&
             mosSecondPass) {
           final MosCapacitances _hfCapsStep = mosCapsFromParams(params);
           final double _omega = 2 * pi * frequency;
@@ -14424,6 +14465,7 @@ class CircuitController extends ChangeNotifier {
             data: {
               'device_type': t,
               'is_nmos': t == 'NMOS',
+              'mos_state': newState,
               // raw doubles — used by _mosHfModelBody to build LaTeX strings
               'gm_val': gm,
               'gds_val': gds,
@@ -14446,8 +14488,8 @@ class CircuitController extends ChangeNotifier {
               'hf_additions_text':
                   '• Cgs (G-S): input capacitance; ≈ ⅔WLCox + WCov in saturation\n'
                   '• Cgd (G-D): gate-drain overlap; causes Miller effect in CS stage\n'
-                  '• Cdb (D-B): drain-bulk junction cap; loads output node\n'
-                  '• Csb (S-B): source-bulk junction cap; relevant when VS ≠ 0',
+                  '• Cdb (D-AC ground): drain-bulk junction cap\n'
+                  '• Csb (S-AC ground): source-bulk junction cap',
             },
           );
         }

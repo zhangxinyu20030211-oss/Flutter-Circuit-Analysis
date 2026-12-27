@@ -299,7 +299,7 @@ class CalcStepsPage extends StatelessWidget {
             margin: const EdgeInsets.all(8),
             color: Colors.white,
             child: ExpansionTile(
-              initiallyExpanded: false,
+              initiallyExpanded: true,
               tilePadding: const EdgeInsets.symmetric(
                 horizontal: 12,
                 vertical: 4,
@@ -5630,6 +5630,9 @@ class CalcStepsPage extends StatelessWidget {
 
   // ── NMOS AC Sweep (Bode plot) ─────────────────────────────────────────────
   Widget _buildAcSweepBody(Map<String, dynamic> data) {
+    if (data['error'] != null) {
+      return Text('AC sweep failed: ${data['error']}');
+    }
     final List<Map<String, dynamic>> sweepData =
         (data['sweepData'] as List? ?? [])
             .map((e) => Map<String, dynamic>.from(e as Map))
@@ -5704,7 +5707,12 @@ class CalcStepsPage extends StatelessWidget {
         const SizedBox(height: 10),
 
         // ── Bode plot ────────────────────────────────────────────────────
-        LayoutBuilder(
+        if (sweepData.isEmpty)
+          const Text(
+            'No valid AC sweep points. Check the input source and circuit connections.',
+          )
+        else
+          LayoutBuilder(
           builder: (context, constraints) {
             final double w = constraints.maxWidth.isFinite
                 ? constraints.maxWidth
@@ -7099,7 +7107,7 @@ class CalcStepsPage extends StatelessWidget {
       children: [
         // ── diagram ──────────────────────────────────────────────────────
         section(
-          'Complete High-Frequency Small-Signal Model  (Razavi Fig. 2.39)',
+          '${isNmos ? 'NMOS' : 'PMOS'} High-Frequency Small-Signal Model',
         ),
         Container(
           decoration: BoxDecoration(
@@ -7109,25 +7117,34 @@ class CalcStepsPage extends StatelessWidget {
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(7),
-            child: CustomPaint(
-              size: const Size(double.infinity, 160),
-              painter: MosEquivPainter(
-                isNmos: isNmos,
-                mode: MosEquivMode.smallSignalHF,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: CustomPaint(
+                  size: Size(max(680.0, constraints.maxWidth), 260),
+                  painter: MosEquivPainter(
+                    isNmos: isNmos,
+                    mode: MosEquivMode.smallSignalHF,
+                  ),
+                ),
               ),
             ),
           ),
         ),
         const SizedBox(height: 6),
+        const Text(
+          'Simplified high-frequency small-signal model used by the implemented AC solver. '
+          'Body effect is neglected, and the bulk-related capacitances are referenced to AC ground.',
+        ),
+        const SizedBox(height: 6),
         _latexBlock(
           isNmos
-              ? r'i_d = g_m v_{gs} + \frac{v_{ds}}{r_o}\;(\text{core})'
-                    r'\;+\; C_{gd}(G\text{-}D),\;C_{gs}(G\text{-}S),'
-                    r'\;C_{db}(D\text{-}B),\;C_{sb}(S\text{-}B)'
-              : r'i_d = g_m v_{sg} + \frac{v_{sd}}{r_o}\;(\text{core})'
-                    r'\;+\; C_{gd}(G\text{-}D),\;C_{gs}(G\text{-}S),'
-                    r'\;C_{db}(D\text{-}B),\;C_{sb}(S\text{-}B)',
+              ? r'i_d = g_m v_{gs} + \frac{v_{ds}}{r_o}\quad(\text{core, D to S})'
+              : r'i_{s\to d} = g_m v_{sg} + \frac{v_{sd}}{r_o}\quad(\text{core, S to D})',
         ),
+
+        if (data['mos_state'] == 'OFF')
+          const Text('Cutoff: conceptual model shown; the AC solver uses a large D–S resistance and does not stamp these parasitic capacitors.'),
 
         // ── small-signal parameters ───────────────────────────────────────
         section('Small-Signal Parameters (from DC bias)'),
@@ -7147,15 +7164,17 @@ class CalcStepsPage extends StatelessWidget {
         const SizedBox(height: 6),
         _latexBlock(_capLatex('gd', 'G', 'D', cgdVal, omegaVal)),
         const SizedBox(height: 6),
-        _latexBlock(_capLatex('db', 'D', 'B', cdbVal, omegaVal)),
+        _latexBlock(_capLatex('db', 'D', r'\mathrm{AC\ ground}', cdbVal, omegaVal)),
         const SizedBox(height: 6),
-        _latexBlock(_capLatex('sb', 'S', 'B', csbVal, omegaVal)),
+        _latexBlock(_capLatex('sb', 'S', r'\mathrm{AC\ ground}', csbVal, omegaVal)),
 
         // ── model description (prose, plain text) ─────────────────────────
         section('Model Components'),
         if (data['lf_model_text'] != null)
           _plainBox(
-            'Low-Frequency Core (already stamped)',
+            data['mos_state'] == 'OFF'
+                ? 'Low-Frequency Core (conceptual)'
+                : 'Low-Frequency Core (already stamped)',
             data['lf_model_text'].toString(),
           ),
         const SizedBox(height: 6),
@@ -7599,12 +7618,14 @@ class CalcStepsPage extends StatelessWidget {
                 size: 18,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Operating Region: $region',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: regionColor,
+              Flexible(
+                child: Text(
+                  'Operating Region: $region',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: regionColor,
+                  ),
                 ),
               ),
             ],

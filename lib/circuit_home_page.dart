@@ -76,7 +76,6 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
   final TextEditingController _trRampTimeCtrl = TextEditingController(
     text: '1m',
   );
-  final TextEditingController _acCloadCtrl = TextEditingController(text: '10p');
 
   bool _isVoltageSourceLike(String type) {
     return type == 'VSRC' || type == 'VCVS' || type == 'CCVS';
@@ -147,7 +146,6 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
     _trRampStartCtrl.dispose();
     _trRampEndCtrl.dispose();
     _trRampTimeCtrl.dispose();
-    _acCloadCtrl.dispose();
     controller.removeListener(_checkAndShowWarning);
     if (_ownsController) {
       controller.dispose();
@@ -246,7 +244,9 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
             value: 'edit_terminal',
             child: Text('Edit Terminal'),
           )
-        else if (!isBridge || (element is Map && element['type'] == 'R'))
+        else if (!isBridge ||
+            (element is Map &&
+                (element['type'] == 'R' || element['type'] == 'C')))
           const PopupMenuItem(value: 'edit', child: Text('Edit Component')),
         const PopupMenuItem(value: 'delete', child: Text('Delete Component')),
       ],
@@ -1082,11 +1082,11 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
                         ],
                       )
                     else if (isBridge)
-                      const Row(
+                      Row(
                         children: [
-                          Text('Type:  '),
-                          SizedBox(width: 8),
-                          Chip(label: Text('Resistor (R)')),
+                          const Text('Type:  '),
+                          const SizedBox(width: 8),
+                          Chip(label: Text(type == 'C' ? 'Capacitor (C)' : 'Resistor (R)')),
                         ],
                       )
                     else
@@ -1475,7 +1475,7 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
           valueText: valueCtrl.text.trim(),
         );
         if (!saved && mounted) {
-          _showErrorDialog('Edit Failed', 'The resistor could not be updated.');
+          _showErrorDialog('Edit Failed', 'The component could not be updated.');
         }
       } else if (type == 'VCCS' || type == 'VCVS') {
         controller.applyEditControlledSource(
@@ -3283,15 +3283,17 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
                                                 ),
                                               ),
                                               ElevatedButton(
-                                                onPressed: () => controller
-                                                    .loadNmosCommonSourceExample(),
+                                                onPressed: () {
+                                                  controller.loadNmosCommonSourceExample();
+                                                },
                                                 child: const Text(
                                                   'NMOS CS Amp',
                                                 ),
                                               ),
                                               ElevatedButton(
-                                                onPressed: () => controller
-                                                    .loadNmosSourceFollowerExample(),
+                                                onPressed: () {
+                                                  controller.loadNmosSourceFollowerExample();
+                                                },
                                                 child: const Text(
                                                   'NMOS Source Follower',
                                                 ),
@@ -3604,57 +3606,6 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
                                           ],
 
                                           if (controller.loadedCircuitKind ==
-                                              'nmos_cs_amp') ...[
-                                            const SizedBox(height: 4),
-                                            Wrap(
-                                              spacing: 6,
-                                              runSpacing: 6,
-                                              children: [
-                                                SizedBox(
-                                                  width: 100,
-                                                  child: TextField(
-                                                    controller: _acCloadCtrl,
-                                                    decoration:
-                                                        const InputDecoration(
-                                                          labelText: 'Cload',
-                                                          hintText: '10p',
-                                                          border:
-                                                              OutlineInputBorder(),
-                                                          isDense: true,
-                                                        ),
-                                                  ),
-                                                ),
-                                                ElevatedButton(
-                                                  onPressed: () {
-                                                    final cload =
-                                                        parseEngValue(
-                                                          _acCloadCtrl.text
-                                                              .trim(),
-                                                        ) ??
-                                                        10e-12;
-                                                    controller.runAcSweep(
-                                                      cload: cload,
-                                                    );
-                                                  },
-                                                  style:
-                                                      ElevatedButton.styleFrom(
-                                                        backgroundColor:
-                                                            const Color(
-                                                              0xFF2E7D32,
-                                                            ),
-                                                        foregroundColor:
-                                                            Colors.white,
-                                                      ),
-                                                  child: const Text(
-                                                    'Run AC Sweep',
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 12),
-                                          ],
-
-                                          if (controller.loadedCircuitKind ==
                                               'nmos_source_follower') ...[
                                             const SizedBox(height: 4),
                                             Wrap(
@@ -3675,46 +3626,6 @@ class _CircuitHomePageState extends State<CircuitHomePage> {
                                                       ),
                                                   child: const Text(
                                                     'SF Gain Check',
-                                                  ),
-                                                ),
-                                                SizedBox(
-                                                  width: 100,
-                                                  child: TextField(
-                                                    controller: _acCloadCtrl,
-                                                    decoration:
-                                                        const InputDecoration(
-                                                          labelText: 'Cload',
-                                                          hintText: '10p',
-                                                          border:
-                                                              OutlineInputBorder(),
-                                                          isDense: true,
-                                                        ),
-                                                  ),
-                                                ),
-                                                ElevatedButton(
-                                                  onPressed: () {
-                                                    final cload =
-                                                        parseEngValue(
-                                                          _acCloadCtrl.text
-                                                              .trim(),
-                                                        ) ??
-                                                        10e-12;
-                                                    controller
-                                                        .runSourceFollowerAcSweep(
-                                                          cload: cload,
-                                                        );
-                                                  },
-                                                  style:
-                                                      ElevatedButton.styleFrom(
-                                                        backgroundColor:
-                                                            const Color(
-                                                              0xFF2E7D32,
-                                                            ),
-                                                        foregroundColor:
-                                                            Colors.white,
-                                                      ),
-                                                  child: const Text(
-                                                    'Run AC Sweep',
                                                   ),
                                                 ),
                                               ],
